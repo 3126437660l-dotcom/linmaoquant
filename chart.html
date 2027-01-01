@@ -9,7 +9,7 @@ canvas{width:100%;background:#171c24;border-radius:12px;margin-top:14px}
 <body><h2>🐱 K线走势</h2>
 <div id="list"></div>
 <p class="legend"><span style="color:#f5b544">— 5日</span><span style="color:#4c9aff">— 10日</span><span style="color:#b388ff">— 20日</span><span style="color:#30a46c">— 30日</span></p>
-<div id="info"></div><canvas id="cv" width="860" height="420"></canvas>
+<div id="info"></div><div id="fund" style="margin:10px 0;font-size:14px;line-height:1.7"></div><canvas id="cv" width="860" height="420"></canvas><canvas id="vol" width="860" height="110"></canvas>
 <script>
 const $=id=>document.getElementById(id);
 function ma(a,n,i){if(i<n-1)return null;let s=0;for(let j=i-n+1;j<=i;j++)s+=a[j];return s/n}
@@ -22,7 +22,7 @@ async function run(code){
   const j=await(await fetch(url)).json();const node=j.data[p+code];const rows=node.qfqday||node.day;
   const d=rows.slice(-120);const close=d.map(r=>+r[2]);
   $("info").textContent=code+" 最近120个交易日 · 最新收盘 "+close[close.length-1].toFixed(2)+"（"+d[d.length-1][0]+"）";
-  draw(d,close);
+  draw(d,close);drawVol(d);quote(code);
  }catch(e){$("info").textContent="行情没取到，稍后再试"}
 }
 function draw(d,close){
@@ -40,6 +40,22 @@ function draw(d,close){
  x.fillStyle="#9aa6b5";x.font="12px sans-serif";
  x.fillText(hi.toFixed(2),4,pad);x.fillText(lo.toFixed(2),4,H-pad+12);
  x.fillText(d[0][0],pad,H-6);x.fillText(d[d.length-1][0],W-90,H-6);
+}
+
+async function quote(code){
+ const p=code.startsWith("6")?"sh":"sz";
+ try{const t=await(await fetch("https://qt.gtimg.cn/q="+p+code)).text();
+ const f=t.split("~");
+ $("fund").innerHTML="现价 "+f[3]+" · 涨跌 "+f[32]+"% · 成交量 "+(f[6]/10000).toFixed(1)+"万手 · 成交额 "+(f[37]/10000).toFixed(2)+"亿<br>总市值 "+f[45]+"亿 · 流通市值 "+f[44]+"亿 · 市盈率 "+f[39]+" · 市净率 "+f[46]+" · 换手率 "+f[38]+"%<br>买一 "+f[9]+"（"+f[10]+"手）· 卖一 "+f[19]+"（"+f[20]+"手）";
+ }catch(e){$("fund").textContent=""}
+}
+function drawVol(d){
+ const cv=$("vol"),x=cv.getContext("2d"),W=cv.width,H=cv.height,pad=30;
+ x.clearRect(0,0,W,H);const vols=d.map(r=>+r[5]);const mx=Math.max(...vols);
+ const bw=(W-2*pad)/d.length*0.6;
+ d.forEach((r,i)=>{const up=+r[2]>=+r[1];x.fillStyle=up?"#e5484d":"#30a46c";
+ const h=vols[i]/mx*(H-30);x.fillRect(pad+i/(d.length-1)*(W-2*pad)-bw/2,H-20-h,bw,h);});
+ x.fillStyle="#9aa6b5";x.font="12px sans-serif";x.fillText("成交量",4,14);
 }
 const STOCKS=[["688080", "映翰通"], ["000737", "北方铜业"], ["000923", "河钢资源"], ["600362", "江西铜业"], ["300697", "电工合金"], ["000878", "云南铜业"], ["002853", "皮阿诺"], ["601061", "中信金属"], ["603993", "洛阳钼业"], ["000630", "铜陵有色"], ["002978", "安宁股份"], ["601899", "紫金矿业"], ["600711", "盛屯矿业"], ["301100", "风光股份"], ["301162", "国能日新"], ["688595", "芯海科技"], ["603356", "华菱精工"], ["002813", "路畅科技"], ["603970", "中农立华"], ["600538", "国发股份"], ["688031", "星环科技"], ["002438", "江苏神通"], ["002869", "金溢科技"], ["001396", "誉帆科技"], ["002829", "星网宇达"], ["300834", "星辉环材"], ["002752", "昇兴股份"], ["688118", "普元信息"], ["688777", "中控技术"], ["300525", "博思软件"], ["688175", "高凌信息"], ["002153", "石基信息"], ["300168", "万达信息"], ["300277", "汽轮科技"], ["688479", "友车科技"], ["688367", "工大高科"], ["600602", "云赛智联"], ["688258", "卓易信息"], ["300253", "卫宁健康"], ["300738", "奥飞数据"], ["300597", "吉大通信"], ["601168", "西部矿业"], ["600382", "广东明珠"], ["688105", "诺唯赞"], ["300645", "正元智慧"], ["600875", "东方电气"], ["002203", "海亮材料"], ["688369", "致远互联"], ["300113", "顺网科技"], ["002051", "中工国际"], ["301330", "熵基科技"], ["688631", "莱斯信息"], ["603888", "新华网"], ["601727", "上海电气"], ["301167", "建研设计"], ["688590", "新致软件"], ["002230", "科大讯飞"], ["000063", "中兴通讯"], ["002738", "中矿资源"], ["603197", "保隆科技"]];
 $("list").innerHTML=STOCKS.map(([c,n])=>`<button style="margin:4px;background:#171c24;color:#e8ecf1;border:1px solid #262e3a" onclick="run('${c}')">${n}</button>`).join("");
