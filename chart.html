@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>K线走势 · LinmaoQuant</title>
+<style>body{font-family:-apple-system,"PingFang SC",sans-serif;margin:0;background:#0e1116;color:#e8ecf1;padding:16px;max-width:900px;margin:0 auto}
+input{width:70%;padding:12px;border-radius:10px;border:1px solid #262e3a;background:#171c24;color:#fff;font-size:16px}
+button{padding:12px 18px;border-radius:10px;border:none;background:#f5b544;font-weight:700}
+canvas{width:100%;background:#171c24;border-radius:12px;margin-top:14px}
+.legend span{margin-right:14px;font-size:13px}</style></head>
+<body><h2>🐱 K线走势</h2>
+<div id="list"></div>
+<p class="legend"><span style="color:#f5b544">— 5日</span><span style="color:#4c9aff">— 10日</span><span style="color:#b388ff">— 20日</span><span style="color:#30a46c">— 30日</span></p>
+<div id="info"></div><canvas id="cv" width="860" height="420"></canvas>
+<script>
+const $=id=>document.getElementById(id);
+function ma(a,n,i){if(i<n-1)return null;let s=0;for(let j=i-n+1;j<=i;j++)s+=a[j];return s/n}
+async function run(code){
+ if(!/^\d{6}$/.test(code)){$("info").textContent="代码是6位数字";return}
+ $("info").textContent="正在取行情…";
+ const p=code.startsWith("6")?"sh":"sz";
+ const url="https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="+p+code+",day,,,160,qfq";
+ try{
+  const j=await(await fetch(url)).json();const node=j.data[p+code];const rows=node.qfqday||node.day;
+  const d=rows.slice(-120);const close=d.map(r=>+r[2]);
+  $("info").textContent=code+" 最近120个交易日 · 最新收盘 "+close[close.length-1].toFixed(2)+"（"+d[d.length-1][0]+"）";
+  draw(d,close);
+ }catch(e){$("info").textContent="行情没取到，稍后再试"}
+}
+function draw(d,close){
+ const cv=$("cv"),x=cv.getContext("2d"),W=cv.width,H=cv.height,pad=30;
+ x.clearRect(0,0,W,H);
+ let hi=-1e9,lo=1e9;d.forEach(r=>{hi=Math.max(hi,+r[3]);lo=Math.min(lo,+r[4])});
+ const Y=v=>pad+(hi-v)/(hi-lo)*(H-2*pad), X=i=>pad+i/(d.length-1)*(W-2*pad), bw=(W-2*pad)/d.length*0.6;
+ d.forEach((r,i)=>{const o=+r[1],c=+r[2],h=+r[3],l=+r[4],col=c>=o?"#e5484d":"#30a46c";
+  x.strokeStyle=col;x.fillStyle=col;x.beginPath();x.moveTo(X(i),Y(h));x.lineTo(X(i),Y(l));x.stroke();
+  x.fillRect(X(i)-bw/2,Y(Math.max(o,c)),bw,Math.max(1,Math.abs(Y(o)-Y(c))));});
+ [[5,"#f5b544"],[10,"#4c9aff"],[20,"#b388ff"],[30,"#30a46c"]].forEach(([n,col])=>{
+  x.strokeStyle=col;x.lineWidth=1.5;x.beginPath();let started=false;
+  close.forEach((_,i)=>{const v=ma(close,n,i);if(v===null)return;const px=X(i),py=Y(v);
+   if(!started){x.moveTo(px,py);started=true}else x.lineTo(px,py)});x.stroke();x.lineWidth=1;});
+ x.fillStyle="#9aa6b5";x.font="12px sans-serif";
+ x.fillText(hi.toFixed(2),4,pad);x.fillText(lo.toFixed(2),4,H-pad+12);
+ x.fillText(d[0][0],pad,H-6);x.fillText(d[d.length-1][0],W-90,H-6);
+}
+const STOCKS=[["600150","中国船舶"],["300750","宁德时代"],["601633","长城汽车"],["603122","合富中国"],["002594","比亚迪"],["600519","贵州茅台"],["000858","五粮液"],["601318","中国平安"],["600036","招商银行"],["000333","美的集团"],["688981","中芯国际"],["300059","东方财富"]];
+$("list").innerHTML=STOCKS.map(([c,n])=>`<button style="margin:4px;background:#171c24;color:#e8ecf1;border:1px solid #262e3a" onclick="run('${c}')">${n}</button>`).join("");
+run("600150");
+</script></body></html>
