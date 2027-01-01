@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>量价信号检查 · LinmaoQuant</title>
+<style>
+  :root{--bg:#0e1116;--card:#171c24;--line:#262e3a;--txt:#e8ecf1;--dim:#9aa6b5;
+        --up:#e5484d;--down:#30a46c;--gold:#f5b544;--blue:#4c9aff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+       padding:20px 16px 40px;max-width:640px;margin:0 auto;line-height:1.55}
+  header{text-align:center;padding:18px 0 6px}
+  header .cat{font-size:40px}
+  h1{font-size:24px;margin:6px 0 2px}
+  header p{color:var(--dim);font-size:14px}
+  .search{display:flex;gap:8px;margin:20px 0 10px}
+  input{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;
+        color:var(--txt);font-size:18px;padding:13px 14px;outline:none;letter-spacing:2px}
+  input:focus{border-color:var(--blue)}
+  button{background:var(--gold);color:#1a1405;border:none;border-radius:12px;
+         font-size:16px;font-weight:700;padding:0 22px;cursor:pointer}
+  .quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+  .quick span{color:var(--dim);font-size:13px;padding:6px 0}
+  .quick a{color:var(--blue);font-size:13px;border:1px solid var(--line);border-radius:999px;
+           padding:5px 12px;text-decoration:none;cursor:pointer;background:var(--card)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+  .head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}
+  .head .name{font-size:20px;font-weight:700}
+  .head .date{color:var(--dim);font-size:13px}
+  .price{font-size:34px;font-weight:800;margin:8px 0 2px}
+  .chg{font-size:16px;font-weight:600}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-top:16px}
+  .grid .k{color:var(--dim);font-size:13px}
+  .grid .v{font-size:18px;font-weight:700}
+  .bar{height:8px;background:var(--line);border-radius:99px;margin-top:8px;position:relative}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--gold);border-radius:99px}
+  .checks{list-style:none}
+  .checks li{padding:10px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+  .checks li:last-child{border:none}
+  .checks .mark{font-size:17px;line-height:1.4}
+  .checks small{display:block;color:var(--dim);font-size:13px}
+  .verdict{font-size:17px;font-weight:700;text-align:center;padding:6px 0}
+  .plan{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;text-align:center}
+  .plan .k{color:var(--dim);font-size:13px}
+  .plan .v{font-size:17px;font-weight:800}
+  #msg{color:var(--dim);text-align:center;padding:26px 10px;font-size:15px}
+  footer{color:var(--dim);font-size:12px;text-align:center;margin-top:22px;line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+  <div class="cat">🐱🕶️</div>
+  <h1>量价信号检查</h1>
+  <p>LinmaoQuant 第一个工具 · 按量价情绪课的判据算，不给买卖指令</p>
+</header>
+
+<div class="search">
+  <input id="code" inputmode="numeric" maxlength="6" placeholder="输入6位股票代码">
+  <button id="go">检查</button>
+</div>
+<div class="quick">
+  <span>观察池：</span>
+  <a data-code="300750">宁德时代</a>
+  <a data-code="601633">长城汽车</a>
+  <a data-code="600150">中国船舶</a>
+  <a data-code="603122">合富中国</a>
+</div>
+
+<div id="scan"><div id="msg">正在自动扫描观察池…</div></div>
+<div id="out"></div>
+
+<footer>
+  判据：收盘站上10日线 + 量能 &gt; 20日均量1.5倍 + 收盘在20日线上方（与回测 v1 同一套）。<br>
+  本工具只用于学习与复盘，不构成投资建议。数据来源：腾讯财经公开行情。
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = {"300750":"宁德时代","601633":"长城汽车","600150":"中国船舶","603122":"合富中国","600519":"贵州茅台","601318":"中国平安","600036":"招商银行","000858":"五粮液","000333":"美的集团","600276":"恒瑞医药","601012":"隆基绿能","002594":"比亚迪","000651":"格力电器","600900":"长江电力","601888":"中国中免","002415":"海康威视","000002":"万科A","600030":"中信证券","601166":"兴业银行","000725":"京东方A","002230":"科大讯飞","300059":"东方财富","688981":"中芯国际","601899":"紫金矿业","600887":"伊利股份","000568":"泸州老窖","002475":"立讯精密","300124":"汇川技术","601398":"工商银行","600309":"万华化学","000977":"浪潮信息","002714":"牧原股份"};
+
+function ma(arr, n, i){ let s=0; for(let j=i-n+1;j<=i;j++) s+=arr[j]; return s/n; }
+
+function analyze(code, rows){
+  // rows: [date, open, close, high, low, volume]
+  const close = rows.map(r=>+r[2]), vol = rows.map(r=>+r[5]);
+  const i = rows.length-1, p = i-1;
+  const c = close[i], pc = close[p];
+  const ma10 = ma(close,10,i), ma20 = ma(close,20,i), ma10p = ma(close,10,p);
+  const vol20 = ma(vol,20,i), volRatio = vol[i]/vol20;
+  const last60 = close.slice(-60);
+  const pos60 = (c-Math.min(...last60))/(Math.max(...last60)-Math.min(...last60))*100;
+  const chg = (c/pc-1)*100;
+  const crossUp = pc <= ma10p && c > ma10;
+  const checks = [
+    {ok: c > ma10, t:"收盘在10日线之上", s:"10日线 "+ma10.toFixed(2)+"，趋势短线方向"+(c>ma10?"向上":"向下")},
+    {ok: c > ma20, t:"收盘在20日线之上", s:"20日线 "+ma20.toFixed(2)+"，中期趋势"+(c>ma20?"未坏":"偏弱")},
+    {ok: volRatio > 1.5, t:"量能放大到20日均量1.5倍以上", s:"今日量比(对20日均量) "+volRatio.toFixed(2)+" 倍"},
+    {ok: crossUp, t:"今日刚站上10日线（触发日）", s: crossUp ? "昨天在下方、今天站上，是回测里的触发形态" : "不是刚站上的第一天"},
+    {ok: pos60 < 80, t:"60日位置不在高位区", s:"60日位置 "+pos60.toFixed(0)+"%"+(pos60>=80?"，高位放量要防派发":"，位置不算高")},
+  ];
+  const signal = crossUp && volRatio > 1.5 && c > ma20;
+  return {date:rows[i][0], c, chg, ma10, ma20, volRatio, pos60, checks, signal};
+}
+
+function render(code, a){
+  const up = a.chg >= 0, col = up ? "var(--up)" : "var(--down)";
+  const name = NAMES[code] || code;
+  const stop = a.ma10;                       // 失效位：跌破10日线
+  const riskPct = Math.max((a.c-stop)/a.c*100, 0);
+  $("out").innerHTML = `
+  <div class="card">
+    <div class="head"><span class="name">${name} ${code}</span><span class="date">${a.date} 收盘</span></div>
+    <div class="price" style="color:${col}">${a.c.toFixed(2)}
+      <span class="chg">${up?"+":""}${a.chg.toFixed(2)}%</span></div>
+    <div class="grid">
+      <div><div class="k">10日线</div><div class="v">${a.ma10.toFixed(2)}</div></div>
+      <div><div class="k">20日线</div><div class="v">${a.ma20.toFixed(2)}</div></div>
+      <div><div class="k">量比（对20日均量）</div><div class="v">${a.volRatio.toFixed(2)} 倍</div></div>
+      <div><div class="k">60日位置 ${a.pos60.toFixed(0)}%</div>
+        <div class="bar"><i style="width:${a.pos60.toFixed(0)}%"></i></div></div>
+    </div>
+  </div>
+  <div class="card">
+    <ul class="checks">${a.checks.map(x=>`
+      <li><span class="mark">${x.ok?"✅":"⬜"}</span>
+      <span>${x.t}<small>${x.s}</small></span></li>`).join("")}
+    </ul>
+    <div class="verdict">${a.signal
+      ? "🟡 三个触发条件齐了：按纪律也要等次日、写好计划再行动"
+      : "⚪ 触发条件没齐：继续观察，不追（第二十三课）"}</div>
+  </div>
+  <div class="card">
+    <div class="plan">
+      <div><div class="k">失效位（跌破10日线）</div><div class="v">${stop.toFixed(2)}</div></div>
+      <div><div class="k">到失效位距离</div><div class="v">${riskPct.toFixed(1)}%</div></div>
+      <div><div class="k">单笔风险上限</div><div class="v">总资金 2%</div></div>
+    </div>
+    <p style="color:var(--dim);font-size:13px;text-align:center;margin-top:12px">
+      行动前先写：触发条件、失效位、仓位（第八课）。期望值不到 1.5:1 就放弃（第二十四课）。</p>
+  </div>`;
+}
+
+async function run(code){
+  if(!/^\d{6}$/.test(code)){ $("out").innerHTML='<div id="msg">代码是6位数字，再检查一下 🐱</div>'; return; }
+  $("out").innerHTML='<div id="msg">正在取行情…</div>';
+  const prefix = code.startsWith("6") ? "sh" : "sz";
+  const url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="
+            + prefix + code + ",day,,,320,qfq";
+  try{
+    const res = await fetch(url);
+    const json = await res.json();
+    const node = json.data[prefix+code];
+    const rows = node.qfqday || node.day;
+    if(!rows || rows.length < 60) throw new Error("数据不足");
+    render(code, analyze(code, rows));
+  }catch(e){
+    $("out").innerHTML='<div id="msg">行情没取到，可能是网络或代码不对，稍后再试一次。</div>';
+  }
+}
+
+async function scanAll(){
+  const codes = Object.keys(NAMES);
+  const results = [];
+  for(const code of codes){
+    const prefix = code.startsWith("6") ? "sh" : "sz";
+    const url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="+prefix+code+",day,,,320,qfq";
+    try{
+      const res = await fetch(url); const json = await res.json();
+      const node = json.data[prefix+code]; const rows = node.qfqday || node.day;
+      if(rows && rows.length>=60){ const a=analyze(code,rows); a.code=code; a.score=a.checks.filter(x=>x.ok).length; results.push(a); }
+    }catch(e){}
+  }
+  results.sort((x,y)=> (y.signal-x.signal) || (y.score-x.score));
+  $("scan").innerHTML = '<div class="card"><div class="name">自动扫描结果</div>' +
+    results.map(a=>`<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer" onclick="run('${a.code}')">
+      <span>${a.signal?"🟡":"⚪"} ${NAMES[a.code]} ${a.code}</span>
+      <span>${a.c.toFixed(2)} (${a.chg>=0?"+":""}${a.chg.toFixed(2)}%) · ${a.score}/5</span></div>`).join("") +
+    '<p style="color:var(--dim);font-size:13px;margin-top:10px">点任意一行看详情。触发排前面，只做学习复盘。</p></div>';
+}
+scanAll();
+$("go").onclick = () => run($("code").value.trim());
+$("code").addEventListener("keydown", e => { if(e.key==="Enter") run($("code").value.trim()); });
+document.querySelectorAll(".quick a").forEach(a =>
+  a.onclick = () => { $("code").value = a.dataset.code; run(a.dataset.code); });
+</script>
+</body>
+</html>
